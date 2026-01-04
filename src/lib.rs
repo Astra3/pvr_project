@@ -1,9 +1,6 @@
 #![no_std]
 
 use arrayvec::ArrayString;
-use esp_hal::time::Duration;
-use esp_hal::timer::PeriodicTimer;
-use esp_hal::timer::timg::TimerGroup;
 use core::cell::RefCell;
 use core::fmt::Debug;
 use core::str::FromStr;
@@ -15,9 +12,14 @@ use esp_hal::handler;
 use esp_hal::interrupt::Priority;
 use esp_hal::interrupt::software::SoftwareInterruptControl;
 use esp_hal::peripherals::{IO_MUX, Peripherals, TIMG0};
+use esp_hal::time::Duration;
+use esp_hal::timer::PeriodicTimer;
+use esp_hal::timer::timg::TimerGroup;
+use esp_hal_smartled::SmartLedsAdapter;
 use esp_println::println;
 use nalgebra::ComplexField;
 use profont::PROFONT_14_POINT;
+use smart_leds::colors::{BLACK, BLUE_VIOLET, LIME, LIME_GREEN};
 use smart_leds::hsv::{Hsv, hsv2rgb};
 use smart_leds::{RGB, RGB8};
 
@@ -39,6 +41,8 @@ use gc9a01::{
 };
 use nalgebra::{Unit, Vector2};
 use smart_leds::{SmartLedsWrite, brightness};
+
+pub const BRIGHTNESS: u8 = 10;
 
 pub fn serial_loop<O>(mut usb_serial: UsbSerialJtag<Blocking>, mut led: O) -> !
 where
@@ -78,7 +82,8 @@ where
             };
             let color = RGB8::new(r, g, b);
             writeln!(usb_serial, "setting color to: {color:X?}").unwrap();
-            led.write(brightness([color].into_iter(), 10)).unwrap();
+            led.write(brightness([color].into_iter(), BRIGHTNESS))
+                .unwrap();
         }
         // delay.delay_millis(500);
     }
@@ -123,20 +128,20 @@ const SIZE: Size = Size::new(10, 10);
     clippy::cast_precision_loss,
     clippy::cast_sign_loss
 )]
-pub fn bounce<SPI, DC, S: SmartLedsWrite>(
+pub fn bounce<SPI, DC, O: SmartLedsWrite>(
     display: &mut Gc9a01<
         SPIInterface<SPI, DC>,
         DisplayResolution240x240,
         BufferedGraphics<DisplayResolution240x240>,
     >,
-    led: &mut S,
+    led: &mut O,
     _delay: &mut impl DelayNs,
 ) -> !
 where
     DC: embedded_hal::digital::OutputPin,
     SPI: SpiDevice,
-    <S as SmartLedsWrite>::Color: From<RGB<u8>>,
-    <S as SmartLedsWrite>::Error: Debug,
+    <O as SmartLedsWrite>::Color: From<RGB<u8>>,
+    <O as SmartLedsWrite>::Error: Debug,
 {
     let mut style = PrimitiveStyleBuilder::new()
         .stroke_color(Rgb565::WHITE)
@@ -170,7 +175,8 @@ where
                 })
             };
             style.fill_color = Some(Rgb565::new(color_rgb.r, color_rgb.g, color_rgb.b));
-            led.write(brightness([color_rgb].into_iter(), 10)).unwrap();
+            led.write(brightness([color_rgb].into_iter(), BRIGHTNESS))
+                .unwrap();
 
             // bounce calc
             let r = {
@@ -223,7 +229,8 @@ fn rect_not_in_circle(rect: &Rectangle, circle: &Circle) -> Option<Point> {
 static SW_LEFT: Mutex<RefCell<Option<Input>>> = Mutex::new(RefCell::new(None));
 static SW_RIGHT: Mutex<RefCell<Option<Input>>> = Mutex::new(RefCell::new(None));
 
-static PERIODIC_INT: Mutex<RefCell<Option<PeriodicTimer<Blocking>>>> = Mutex::new(RefCell::new(None));
+static PERIODIC_INT: Mutex<RefCell<Option<PeriodicTimer<Blocking>>>> =
+    Mutex::new(RefCell::new(None));
 
 static SW_COUNTER: Mutex<RefCell<i8>> = Mutex::new(RefCell::new(0));
 const SWITCH_PINS: [(&str, &Mutex<RefCell<Option<Input>>>); 2] =
@@ -266,7 +273,7 @@ pub fn rotary_encoder(
                 pos_before = pos;
                 println!("counter clockwise turn");
             }
-            _ => ()
+            _ => (),
         }
     }
 }
@@ -283,4 +290,36 @@ fn gray_to_bin(sw_a: &Input, sw_b: &Input) -> i8 {
 #[handler]
 fn rotary_handler() {
     println!("interrupt called");
+}
+
+static BTN_GLOB: Mutex<RefCell<Option<Input>>> = Mutex::new(RefCell::new(None));
+
+pub fn button_print(btn_pin: impl InputPin + 'static, io_mux: IO_MUX) -> !
+where {
+    let mut io = Io::new(io_mux);
+    io.set_interrupt_handler(btn_handler);
+    let mut btn = Input::new(btn_pin, InputConfig::default().with_pull(Pull::Up));
+
+    critical_section::with(|cs| {
+        btn.listen(Event::FallingEdge);
+        BTN_GLOB.borrow_ref_mut(cs).replace(btn);
+    });
+
+    loop {}
+}
+
+#[handler]
+fn btn_handler() {
+    critical_section::with(|cs| {
+        let mut button = BTN_GLOB.borrow_ref_mut(cs);
+        let Some(button) = button.as_mut() else {
+            return;
+        };
+
+        if button.is_interrupt_set() {
+            println!("rotary knob pressed!");
+            // this isn't in the official example, wonder how many people that screwed up
+            button.clear_interrupt();
+        }
+    });
 }

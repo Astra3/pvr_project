@@ -10,16 +10,13 @@
 use esp_backtrace as _;
 use esp_hal::clock::CpuClock;
 use esp_hal::delay::Delay;
-use esp_hal::interrupt::software::SoftwareInterruptControl;
 use esp_hal::main;
-use esp_hal::time::{Duration, Rate};
-use esp_hal::timer::PeriodicTimer;
-use esp_hal::timer::{timg::TimerGroup, Timer};
+use esp_hal::time::Rate;
 use gc9a01::mode::DisplayConfiguration;
 
 use core::fmt::Write;
 
-use pvr_project::{bounce, rotary_encoder, serial_loop, setup_display};
+use pvr_project::{BRIGHTNESS, bounce, button_print, rotary_encoder, serial_loop, setup_display};
 use esp_hal::gpio::{Level, Output, OutputConfig};
 use esp_hal::rmt::Rmt;
 use esp_hal::spi::Mode;
@@ -53,8 +50,7 @@ fn main() -> ! {
     let rmt = Rmt::new(peripherals.RMT, Rate::from_mhz(80)).unwrap();
     let mut data = smart_led_buffer!(1);
     let mut led = SmartLedsAdapter::new(rmt.channel0, peripherals.GPIO8, &mut data);
-    let level = 10;
-    led.write(brightness([BLUE_VIOLET].into_iter(), level))
+    led.write(brightness([BLUE_VIOLET].into_iter(), BRIGHTNESS))
         .unwrap();
 
     // display init
@@ -84,7 +80,8 @@ fn main() -> ! {
         "Enter a number to start a demo:\n\
          1. Cube bounce\n\
          2. UART LED setter\n\
-         3. Rotary encoder test"
+         3. Print text when pressing the rotary knob\n\
+         4. Rotary encoder test"
     )
     .unwrap();
     let chr = loop {
@@ -109,6 +106,10 @@ fn main() -> ! {
             serial_loop(usb_serial, led)
         }
         3 => {
+            writeln!(usb_serial, "Press the rotary knob to print some text...").unwrap();
+            button_print(peripherals.GPIO9, peripherals.IO_MUX);
+        }
+        4 => {
             writeln!(usb_serial, "Starting Rotary encoder test...").unwrap();
             rotary_encoder(peripherals.TIMG0, peripherals.GPIO6, peripherals.GPIO10)
         }
