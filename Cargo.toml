@@ -1,0 +1,54 @@
+[package]
+edition      = "2024"
+name         = "pvr_project"
+rust-version = "1.88"
+version      = "0.1.0"
+
+[[bin]]
+name = "blinky"
+path = "./src/bin/main.rs"
+
+[dependencies]
+esp-hal = { version = "~1.0", features = ["esp32c3", "unstable"] }
+
+
+esp-bootloader-esp-idf = { version = "0.4.0", features = ["esp32c3"] }
+
+critical-section = "1.2.0"
+esp-backtrace = { version = "0.18.1", features = [
+  "esp32c3",
+  "panic-handler",
+  "println",
+] }
+esp-println = { version = "0.16.1", features = ["esp32c3"] }
+gc9a01-rs = "0.4.2"
+smart-leds = "0.4.0"
+embedded-graphics = { version = "0.8.1", features = ["nalgebra_support", "fixed_point"] }
+esp-hal-smartled = { version = "0.17.0", features = ["esp32c3"] }
+embedded-hal-bus = "0.3.0"
+profont = "0.7.0"
+embedded-hal = "1.0.0"
+esp-alloc = { version = "0.9.0", features = ["esp32c3", "defmt"] }
+nalgebra = { version = "0.30.1", default-features = false, features = ["libm-force"] }
+arrayvec = { version = "0.7.6", default-features = false }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_panics_doc = "allow"
+large_stack_frames = "warn"
+empty_loop = "allow"
+
+
+[profile.dev]
+# Rust debug is too slow.
+# For debug builds always builds with some optimization
+opt-level = "s"
+
+[profile.release]
+codegen-units    = 1     # LLVM can perform better optimizations using a single thread
+debug            = 2
+debug-assertions = false
+incremental      = false
+lto              = 'fat'
+opt-level        = 's'
+overflow-checks  = false
