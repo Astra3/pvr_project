@@ -16,13 +16,13 @@ use gc9a01::mode::DisplayConfiguration;
 
 use core::fmt::Write;
 
-use pvr_project::{BRIGHTNESS, bounce, button_print, rotary_encoder, serial_loop, setup_display};
 use esp_hal::gpio::{Level, Output, OutputConfig};
 use esp_hal::rmt::Rmt;
 use esp_hal::spi::Mode;
 use esp_hal::spi::master::{Config, Spi};
 use esp_hal::usb_serial_jtag::UsbSerialJtag;
 use esp_hal_smartled::{SmartLedsAdapter, smart_led_buffer};
+use pvr_project::{BRIGHTNESS, bounce, rotary_encoder, serial_loop, setup_display};
 use smart_leds::colors::BLUE_VIOLET;
 use smart_leds::{SmartLedsWrite as _, brightness};
 
@@ -79,9 +79,7 @@ fn main() -> ! {
         usb_serial,
         "Enter a number to start a demo:\n\
          1. Cube bounce\n\
-         2. UART LED setter\n\
-         3. Print text when pressing the rotary knob\n\
-         4. Rotary encoder test"
+         2. UART LED setter"
     )
     .unwrap();
     let chr = loop {
@@ -94,7 +92,14 @@ fn main() -> ! {
     match num {
         1 => {
             writeln!(usb_serial, "Starting Cube bounce demo...").unwrap();
-            bounce(&mut display, &mut led, &mut delay)
+            rotary_encoder(
+                peripherals.TIMG0,
+                peripherals.GPIO6,
+                peripherals.GPIO10,
+                peripherals.GPIO9,
+                peripherals.IO_MUX,
+            );
+            bounce(&mut display, &mut led)
         }
         2 => {
             writeln!(
@@ -104,14 +109,6 @@ fn main() -> ! {
             )
             .unwrap();
             serial_loop(usb_serial, led)
-        }
-        3 => {
-            writeln!(usb_serial, "Press the rotary knob to print some text...").unwrap();
-            button_print(peripherals.GPIO9, peripherals.IO_MUX);
-        }
-        4 => {
-            writeln!(usb_serial, "Starting Rotary encoder test...").unwrap();
-            rotary_encoder(peripherals.TIMG0, peripherals.GPIO6, peripherals.GPIO10)
         }
         _ => {
             writeln!(
